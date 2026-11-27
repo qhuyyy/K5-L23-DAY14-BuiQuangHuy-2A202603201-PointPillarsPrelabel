@@ -22,18 +22,29 @@ Cấu hình gốc (`score_thr=0.1`, `min_points=0`) trên 3 frame tập A: GT 62
 | Cấu hình | Xóa | Thêm | Sửa | Chi phí |
 |---|---:|---:|---:|---:|
 | Gốc | 52 | 13 | 18 | 37.6 |
-| `best_config.json` | | | | |
+| `best_config.json` | 26 | 16 | 17 | 32.3 |
 
-- Tham số đã đổi trong `best_config.json`: ...
-- Kết quả leave-one-out (dán các dòng `scripts/pp_sweep.py` in ra): ...
-- Cấu hình có ổn định trên từng frame không? Vì sao tôi vẫn chọn (hoặc không chọn) nó: ...
+- **Tham số đã đổi trong `best_config.json`:** `score_thr` 0.1 → **0.4**, `min_points` 0 → **10**. Các tham số khác giữ nguyên.
+- **Sweep** (lưới `score_thr` = 0.1…0.5 × `min_points` = 0/5/10): chi phí giảm dần khi tăng `score_thr`, từ 37.6 xuống 32.3. Có 4 cấu hình đồng hạng 32.3: (0.4, 10) và (0.5, 0/5/10). Ở `score_thr=0.5` thì `min_points` không còn tác dụng, vì mọi hộp score trên 0.5 đều đã có trên 10 điểm.
+- **Kết quả leave-one-out:**
+  ```
+  s01f53: cấu hình chọn {'score_thr': '0.4', 'min_points': '10'} → 12.6 (tốt nhất có thể 12.2)
+  s02f17: cấu hình chọn {'score_thr': '0.3', 'min_points': '10'} → 6.8 (tốt nhất có thể 4.1)
+  s05f12: cấu hình chọn {'score_thr': '0.5', 'min_points': '0'} → 16.0 (tốt nhất có thể 13.4)
+  ```
+- **Cấu hình có ổn định không?** Không hẳn. Ba lần bỏ một frame thì sweep chọn ba cấu hình khác nhau (0.3, 0.4, 0.5). Khoảng cách tới cấu hình tốt nhất của frame bị bỏ ra lần lượt là 0.4, 2.7 và 2.6 điểm. Với 3 frame, sweep gần như đang chọn theo vài hộp lẻ.
+- **Vì sao tôi vẫn chọn (0.4, 10):** trong 4 cấu hình đồng hạng, đây là cấu hình **ít bỏ sót nhất** (thêm 16, so với 20 ở `score_thr=0.5`). Tập B có 12 frame với cảnh vật khác tập A. Ở đó, một hộp đúng bị cắt nhầm tốn 1.0, còn một hộp thừa giữ lại chỉ tốn 0.3, nên tôi ưu tiên ngưỡng thấp hơn khi chi phí trên tập A bằng nhau. Đây cũng là cấu hình leave-one-out chọn cho s01f53, và nó nằm giữa hai lựa chọn còn lại (0.3 và 0.5).
 
 ## 3. Trước/sau (bước 8)
 
-![so sánh](../../d14_201/compare/<frame>.jpg)
+![so sánh](../../d14_201/compare/s05f12.jpg)
 
-- `scripts/pp_compare.py` báo giảm (hoặc tăng) ...% công sửa trên tập A.
-- Dự đoán ở mục 1 đúng hay sai? Giải thích bằng số box xóa/thêm/sửa: ...
+- `scripts/pp_compare.py` báo **giảm 14%** công sửa trên tập A (37.6 → 32.3). Theo từng frame: s01f53 15.3 → 12.6, s02f17 8.9 → 5.3, nhưng **s05f12 13.4 → 14.4, tức tăng**.
+- **Vì sao s05f12 tệ hơn (ảnh trên):** số hộp phải xóa vẫn là 13, không giảm chút nào. Các hộp thừa ở frame này là bồn hoa có trụ đá, bụi cây và dải phân cách ở ngã tư, và model chấm chúng **score khoảng 0.6**, cao hơn ngưỡng 0.4. Ngược lại, ngưỡng mới lại cắt mất một người đi xe máy thật bên trái (score 0.36), nên số "thêm" tăng từ 6 lên 7. Với những hộp thừa có hình khối giống xe, lọc theo score không phân biệt được.
+- **Dự đoán ở mục 1 đúng một phần.**
+  - *Đúng hướng:* `score_thr` là tham số có tác dụng chính. Tăng nó làm giảm số xóa (52 → 26) và đổi lại tăng số thêm (13 → 16). `min_points` chỉ giúp thêm 0.3–0.6 điểm.
+  - *Sai mức:* tôi đoán ngưỡng tối ưu khoảng 0.3 và chi phí còn 28–30. Thực tế ở 0.3 chỉ bớt được 10 hộp xóa (52 → 42, chi phí 34.6), và tốt nhất chỉ xuống được 32.3 ở ngưỡng 0.4–0.5. Tôi đã đánh giá thấp score của hộp thừa: nhiều hộp trên bồn hoa và bụi cây được chấm 0.4–0.6, không phải dưới 0.3 như tôi nghĩ khi nhìn ảnh BEV.
+  - *Chi phí còn lại* (thêm 16, sửa 17, tương đương 24.5 trên 32.3 điểm) chủ yếu không do lọc gây ra: model không có lớp Truck, bỏ sót xe van và người ở xa, và đáy hộp hay bị lơ lửng. Ngưỡng lọc không sửa được những lỗi này.
 
 ## 4. Tập B
 
@@ -41,13 +52,28 @@ Số đo từ `scripts/pp_prelabel.py --frames d14_201/frames_B.txt --config d14
 
 | Xóa | Thêm | Sửa | Chi phí |
 |---:|---:|---:|---:|
-| | | | |
+| 95 | 19 | 31 | 63.0 |
 
-- Loại box tốn công sửa nhất ở tập B: ...
+GT 140 hộp, dự đoán 216 hộp, khớp 121 (chỉ tính trong 50 m). Chi phí theo frame dao động từ 1.1 (s04f31) đến 10.0 (s01f59).
+
+- **Loại box tốn công sửa nhất ở tập B: hộp Car thừa.**
+  - Có 56 hộp Car phải xóa, cùng 36 hộp Cyclist và 3 hộp Pedestrian. Phần xóa đóng góp 28.5 điểm, tức 45% chi phí.
+  - Hộp Car thừa chủ yếu nằm trên bồn hoa, bụi cây ở dải phân cách và trên xe máy dựng. Đây cũng là loại lỗi đã thấy ở tập A: model chấm chúng score khá cao, nên ngưỡng 0.4 không lọc hết.
+  - Hộp Cyclist thừa nằm trên thân cây, cột và xe máy không có người lái.
+- **Thêm (19 hộp, 19 điểm):**
+  - Lớn nhất là **Truck (5) và Bus (2)**, vì model KITTI không có hai lớp này.
+  - Tiếp theo là **Pedestrian (6)** và Cyclist (3), là những vật nhỏ, ở xa hoặc bị che, có score thấp hơn ngưỡng.
+- **Sửa (31 hộp, 15.5 điểm):**
+  - 23 trong 31 hộp là Car. Lý do chủ yếu là **kích thước lệch quá 0.2 m** (28 lần), sau đó là tâm lệch (6), sai lớp (3) và yaw (2).
+  - Hướng hộp của model khá tốt, nhưng chiều dài, rộng, cao thường lệch, nhất là khi vật bị che một phần.
 
 ## 5. Giới hạn
 
-- Nêu ít nhất 2 giới hạn (ví dụ: chỉ 3 frame tune; model KITTI không có Truck/Bus; chi phí là công thức, chưa phải thời gian sửa thật): ...
+- **Chỉ 3 frame để tune.** Leave-one-out cho ba cấu hình khác nhau (0.3, 0.4, 0.5), và s05f12 còn tệ hơn sau khi tune. Mức giảm 14% trên tập A dựa trên vài hộp lẻ, không nên coi là mức giảm chắc chắn trên dữ liệu mới.
+- **Không có số đo cấu hình gốc trên tập B.** Tập B chỉ được pre-label bằng cấu hình đã tune, nên tôi không khẳng định cấu hình tune giảm được bao nhiêu % trên tập B.
+- **Model học trên KITTI** (LiDAR 64 tia, 3 lớp Car/Pedestrian/Cyclist). Model không biết Truck/Bus, chỉ đổi lớp theo luật kích thước nên sót nhiều xe tải. Nó cũng nhận nhầm bồn hoa, bụi cây và xe máy dựng thành vật thể. Lọc theo score và số điểm chỉ bớt hộp thừa, không tạo ra hộp bị sót.
+- **Chi phí là công thức** `0.3·xóa + 1.0·thêm + 0.5·sửa`, không phải thời gian sửa thật. Tôi không đo thời gian, nên không quy đổi ra giờ công.
+- **Nhãn tham chiếu do một người sửa**, và vẫn có thể còn sót vật nhỏ, ở xa hoặc bị che, ví dụ nhóm người ở vạch qua đường trong s01f53. Chi phí đo được phụ thuộc vào độ đầy đủ của chính nhãn này.
 
 ### Ghi chú gán nhãn (vật không chắc)
 
